@@ -407,56 +407,101 @@ fn apply_windows_backdrop() {
 fn apply_windows_backdrop() {}
 
 fn selftest() -> i32 {
-    use std::io::Write;
+    use lopdf::{Dictionary, Document, Object, Stream};
 
     let mut dir = std::env::temp_dir();
     dir.push("scaletoa4-selftest");
-    let _ = std::fs::create_dir_all(&dir);
-    let source = dir.join("selftest.pdf");
-
-    // A one page PDF, 612 x 792 pt (US Letter).
-    let mut file = match std::fs::File::create(&source) {
-        Ok(file) => file,
-        Err(_) => return 1,
-    };
-    let objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << >> >>",
-        "<< /Length 44 >>\nstream\n1 0 0 RG 2 w 10 10 592 772 re S\nendstream",
-    ];
-    let mut body = String::from("%PDF-1.4\n");
-    let mut offsets = Vec::new();
-    for (index, object) in objects.iter().enumerate() {
-        offsets.push(body.len());
-        body.push_str(&format!("{} 0 obj\n{}\nendobj\n", index + 1, object));
-    }
-    let xref_offset = body.len();
-    body.push_str(&format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1));
-    for offset in offsets {
-        body.push_str(&format!("{offset:010} 00000 n \n"));
-    }
-    body.push_str(&format!(
-        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
-        objects.len() + 1,
-        xref_offset
-    ));
-    if file.write_all(body.as_bytes()).is_err() {
+    if std::fs::create_dir_all(&dir).is_err() {
         return 1;
     }
-    drop(file);
+    let source = dir.join("selftest.pdf");
 
-    match scaletoa4_core::fit_file(&source) {
-        Ok(output) => {
-            let data = std::fs::read(output).unwrap_or_default();
-            let text = String::from_utf8_lossy(&data);
-            if text.contains("595.28") && text.contains("841.89") {
-                0
-            } else {
-                1
-            }
-        }
-        Err(_) => 1,
+    // A one page US Letter PDF with a drawn border.
+    let mut doc = Document::with_version("1.4");
+    let pages_id = doc.new_object_id();
+    let content_id = doc.add_object(Stream::new(
+        Dictionary::new(),
+        b"1 0 0 RG 2 w 10 10 592 772 re S".to_vec(),
+    ));
+
+    let mut page = Dictionary::new();
+    page.set("Type", Object::Name(b"Page".to_vec()));
+    page.set(
+        "MediaBox",
+        Object::Array(vec![
+            Object::Integer(0),
+            Object::Integer(0),
+            Object::Integer(612),
+            Object::Integer(792),
+        ]),
+    );
+    page.set("Contents", content_id);
+    page.set("Parent", pages_id);
+    let page_id = doc.add_object(page);
+
+    let mut pages = Dictionary::new();
+    pages.set("Type", Object::Name(b"Pages".to_vec()));
+    pages.set("Kids", Object::Array(vec![Object::Reference(page_id)]));
+    pages.set("Count", Object::Integer(1));
+    doc.objects.insert(pages_id, Object::Dictionary(pages));
+
+    let mut catalog = Dictionary::new();
+    catalog.set("Type", Object::Name(b"Catalog".to_vec()));
+    catalog.set("Pages", pages_id);
+    let root_id = doc.add_object(catalog);
+    doc.trailer.set("Root", root_id);
+
+    if doc.save(&source).is_err() {
+        return 1;
+    }
+
+    let output = match scaletoa4_core::fit_file(&source) {
+        Ok(path) => path,
+        Err(_) => return 1,
+    };
+
+    let converted = match Document::load(&output) {
+        Ok(document) => document,
+        Err(_) => return 1,
+    };
+    let page_id = match converted.get_pages().values().next().copied() {
+        Some(id) => id,
+        None => return 1,
+    };
+    let dictionary = match converted.get_object(page_id).and_then(|object| object.as_dict()) {
+        Ok(dictionary) => dictionary,
+        Err(_) => return 1,
+    };
+    let media = match dictionary.get(b"MediaBox").and_then(|object| object.as_array()) {
+        Ok(array) => array,
+        Err(_) => return 1,
+    };
+    if media.len() != 4 {
+        return 1;
+    }
+    let width = match media[2] {
+        Object::Real(value) => value as f64,
+        Object::Integer(value) => value as f64,
+        _ => return 1,
+    };
+    let height = match media[3] {
+        Object::Real(value) => value as f64,
+        Object::Integer(value) => value as f64,
+        _ => return 1,
+    };
+
+    let size_ok = (width - 595.28).abs() < 0.01 && (height - 841.89).abs() < 0.01;
+    let rotate_ok = match dictionary.get(b"Rotate") {
+        Ok(Object::Integer(value)) => *value == 0,
+        Ok(_) => false,
+        Err(_) => true,
+    };
+    let content_ok = converted.get_page_content(page_id).map(|data| !data.is_empty()).unwrap_or(false);
+
+    if size_ok && rotate_ok && content_ok {
+        0
+    } else {
+        1
     }
 }
 
