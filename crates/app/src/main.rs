@@ -357,8 +357,9 @@ fn apply_windows_backdrop() {
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::Graphics::Dwm::{
         DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWA_SYSTEMBACKDROP_TYPE,
-        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWMSBT_MAINWINDOW, MARGINS,
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWMSBT_MAINWINDOW,
     };
+    use windows_sys::Win32::UI::Controls::MARGINS;
     use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
 
     fn wide(value: &str) -> Vec<u16> {
@@ -369,10 +370,10 @@ fn apply_windows_backdrop() {
         let class = wide("winit window");
         let title = wide("ScaleToA4");
         let mut hwnd: HWND = FindWindowW(class.as_ptr(), title.as_ptr());
-        if hwnd == 0 {
+        if hwnd.is_null() {
             hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
         }
-        if hwnd == 0 {
+        if hwnd.is_null() {
             return;
         }
 
@@ -388,7 +389,7 @@ fn apply_windows_backdrop() {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_SYSTEMBACKDROP_TYPE as u32,
-            &backdrop as *const _ as *const core::ffi::c_void,
+            &backdrop as *const i32 as *const core::ffi::c_void,
             std::mem::size_of::<i32>() as u32,
         );
 
@@ -396,7 +397,7 @@ fn apply_windows_backdrop() {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-            &corner as *const _ as *const core::ffi::c_void,
+            &corner as *const i32 as *const core::ffi::c_void,
             std::mem::size_of::<i32>() as u32,
         );
     }

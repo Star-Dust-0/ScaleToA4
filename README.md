@@ -10,18 +10,12 @@
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-0078D4">
-  <img alt="Python" src="https://img.shields.io/badge/python-3.12-3776AB">
+  <img alt="Rust" src="https://img.shields.io/badge/rust-2021-DEA584">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <a href="https://github.com/Star-Dust-0/ScaleToA4/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Star-Dust-0/ScaleToA4?include_prereleases"></a>
 </p>
 
 ---
-
-## Screenshot
-
-<p align="center">
-  <img src="assets/screenshot.png" width="560" alt="ScaleToA4 running on Windows">
-</p>
 
 ## Features
 
@@ -30,11 +24,11 @@
 | A4 output | Every page is placed on an A4 canvas of 595.28 x 841.89 pt |
 | Real fit | Content is scaled to fit and centred, so nothing is ever cropped |
 | Orientation kept | Portrait sources stay portrait, landscape sources get the landscape canvas |
-| PDF input | Each page is redrawn as vectors, so text stays selectable and searchable |
+| PDF input | Pages are rewritten as vectors, so text stays selectable and searchable |
 | Image input | JPG, JPEG, PNG, BMP, TIF, TIFF and WEBP, including multi-page TIFF |
 | Drag and drop | Drop files into the window, or straight onto the ScaleToA4 icon |
 | Side by side output | The result is saved next to the original as `<name>_A4.pdf` |
-| One file, no setup | A single portable `.exe`, no Python or runtime to install |
+| Small and portable | One executable, no runtime, no installer |
 
 ## Download
 
@@ -51,7 +45,7 @@
 ## Requirements
 
 - Windows 10 or Windows 11, 64-bit.
-- Nothing else. The executable bundles Python and every library it needs.
+- Nothing else. The executable is self-contained.
 
 ## Project structure
 
@@ -59,45 +53,48 @@
 ScaleToA4/
 ├── .github/
 │   └── workflows/
-│       ├── release.yml        # builds the exe and publishes it on a v* tag
-│       └── screenshot.yml     # runs the app on a Windows runner and captures it
+│       ├── build.yml          # builds the exe on Windows and smoke tests it
+│       └── release.yml        # builds and publishes the exe on a v* tag
 ├── assets/
 │   ├── icon.png               # source icon
-│   ├── icon.ico               # multi-size Windows icon
-│   └── screenshot.png         # captured from the running app
+│   └── icon.ico               # multi-size Windows icon
+├── crates/
+│   ├── app/                   # the window: egui/eframe, drag and drop, Mica backdrop
+│   │   ├── build.rs           # embeds the icon into the exe on Windows
+│   │   └── src/main.rs
+│   └── core/                  # the engine: lopdf for PDFs, image for pictures
+│       ├── src/lib.rs
+│       ├── src/pdf.rs
+│       ├── src/images.rs
+│       └── src/bin/scaletoa4-cli.rs
 ├── tests/
-│   └── test_fit.py            # checks the A4 fitting on portrait, landscape, rotated and image input
-├── .gitignore
-├── LICENSE
-├── README.md
-├── ScaleToA4.py               # the application
-└── requirements.txt
+│   └── test_fit.py            # 12-page check of the engine, measured with PyMuPDF
+├── Cargo.toml                 # workspace and release profile
+└── README.md
 ```
 
 ## Build from source
 
 ```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python ScaleToA4.py
+cargo build --release -p scaletoa4
 ```
 
-To produce the executable locally:
-
-```bash
-pyinstaller --onefile --windowed --name ScaleToA4 ^
-  --icon=assets/icon.ico ^
-  --add-data "assets/icon.ico;assets" ^
-  --collect-all tkinterdnd2 ^
-  ScaleToA4.py
-```
-
-The build lands in `dist\ScaleToA4.exe`.
+The executable lands in `target\release\ScaleToA4.exe`. The release profile uses `opt-level = "z"`, LTO, one codegen unit, `panic = "abort"` and stripped symbols to keep the file small.
 
 ## How it works
 
-Each page of the source file is measured, and the A4 canvas that matches its orientation is created. The page is drawn into that canvas with a proportional fit, then centred, so the whole page survives and only the page size changes. Images are placed the same way, and PDF pages stay vector.
+Every page is measured first, including the page tree attributes and `/Rotate`. The A4 canvas that matches the page orientation is chosen, a single transformation matrix is prepended to the page content, and the page box is set to A4. Because the content stream is only transformed and never rasterised, text stays text.
+
+Images are decoded, centred on an A4 canvas at their own resolution and embedded as JPEG image objects, one page per frame.
+
+## Tests
+
+`tests/test_fit.py` converts a generated set of documents with the Rust engine and measures the result with PyMuPDF: page size, rendered content bounds (no cropping), page count, output naming and text extraction.
+
+```bash
+cargo build --release -p scaletoa4-core
+python tests/test_fit.py
+```
 
 ## License
 
