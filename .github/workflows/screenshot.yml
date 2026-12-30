@@ -1,0 +1,95 @@
+name: Screenshot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "assets/screenshot*.png"
+
+jobs:
+  screenshot:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build executable
+        run: >
+          pyinstaller --onefile --windowed --name ScaleToA4
+          --icon=assets/icon.ico
+          --add-data "assets/icon.ico;assets"
+          --collect-all tkinterdnd2
+          ScaleToA4.py
+
+      - name: Run the app and capture its window
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $proc = Start-Process -FilePath ".\dist\ScaleToA4.exe" -PassThru
+          $handle = [IntPtr]::Zero
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            $proc.Refresh()
+            if ($proc.HasExited) { throw "ScaleToA4.exe exited with code $($proc.ExitCode)" }
+            if ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
+              $handle = $proc.MainWindowHandle
+              break
+            }
+          }
+          if ($handle -eq [IntPtr]::Zero) { throw "The application window never appeared." }
+
+          Start-Sleep -Seconds 3
+
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Win32 {
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+            [StructLayout(LayoutKind.Sequential)]
+            public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+          }
+          "@
+
+          [Win32]::SetForegroundWindow($handle) | Out-Null
+          Start-Sleep -Milliseconds 800
+
+          $rect = New-Object Win32+RECT
+          [Win32]::GetWindowRect($handle, [ref]$rect) | Out-Null
+          $width = $rect.Right - $rect.Left
+          $height = $rect.Bottom - $rect.Top
+          if ($width -lt 100 -or $height -lt 100) { throw "Captured window rect is too small: ${width}x${height}" }
+
+          $bitmap = New-Object System.Drawing.Bitmap $width, $height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+          $graphics.Dispose()
+          $bitmap.Save("$PWD/screenshot.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $bitmap.Dispose()
+
+          $proc.CloseMainWindow() | Out-Null
+          Start-Sleep -Seconds 2
+          if (-not $proc.HasExited) { $proc.Kill() }
+          Write-Host "Captured ${width}x${height} window to screenshot.png"
+
+      - name: Upload screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot
+          path: screenshot.png
+          if-no-files-found: error
