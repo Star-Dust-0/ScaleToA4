@@ -38,18 +38,28 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          $proc = Start-Process -FilePath ".\dist\ScaleToA4.exe" -PassThru
+          $proc = Start-Process -FilePath ".\dist\ScaleToA4.exe" -PassThru -WorkingDirectory $PWD
+          $start = Get-Date
           $handle = [IntPtr]::Zero
-          for ($i = 0; $i -lt 40; $i++) {
-            Start-Sleep -Milliseconds 500
+          for ($i = 1; $i -le 180; $i++) {
+            Start-Sleep -Seconds 1
             $proc.Refresh()
-            if ($proc.HasExited) { throw "ScaleToA4.exe exited with code $($proc.ExitCode)" }
+            if ($proc.HasExited) {
+              throw "ScaleToA4.exe exited before showing a window (exit code $($proc.ExitCode))."
+            }
             if ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
               $handle = $proc.MainWindowHandle
+              Write-Host "Window handle found after $i s."
               break
             }
+            if ($i % 20 -eq 0) {
+              Write-Host "Still waiting for the window after $i s (onefile extraction can be slow)."
+            }
           }
-          if ($handle -eq [IntPtr]::Zero) { throw "The application window never appeared." }
+          if ($handle -eq [IntPtr]::Zero) {
+            Get-Process ScaleToA4 -ErrorAction SilentlyContinue | Format-List Id, MainWindowHandle, MainWindowTitle | Out-String | Write-Host
+            throw "The application window never appeared within 180 s."
+          }
 
           Start-Sleep -Seconds 3
 
@@ -67,7 +77,7 @@ jobs:
           "@
 
           [Win32]::SetForegroundWindow($handle) | Out-Null
-          Start-Sleep -Milliseconds 800
+          Start-Sleep -Milliseconds 1200
 
           $rect = New-Object Win32+RECT
           [Win32]::GetWindowRect($handle, [ref]$rect) | Out-Null
@@ -82,10 +92,11 @@ jobs:
           $bitmap.Save("$PWD/screenshot.png", [System.Drawing.Imaging.ImageFormat]::Png)
           $bitmap.Dispose()
 
+          Write-Host "Captured ${width}x${height} window to screenshot.png"
+
           $proc.CloseMainWindow() | Out-Null
           Start-Sleep -Seconds 2
           if (-not $proc.HasExited) { $proc.Kill() }
-          Write-Host "Captured ${width}x${height} window to screenshot.png"
 
       - name: Upload screenshot
         uses: actions/upload-artifact@v4
