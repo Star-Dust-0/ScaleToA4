@@ -1,0 +1,9 @@
+[package]
+name = "scaletoa4-core"
+version = "1.1.0"
+edition = "2021"
+
+[dependencies]
+lopdf = "0.36"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "tiff", "webp"] }
+tiff = "0.9"

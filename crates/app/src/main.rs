@@ -1,0 +1,483 @@
+//! ScaleToA4 - a small Fluent-styled window that fits files onto A4.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::path::{Path, PathBuf};
+
+use eframe::egui::{
+    self, Color32, FontData, FontDefinitions, FontFamily, RichText, Rounding, Stroke, Vec2,
+};
+
+const ACCENT: Color32 = Color32::from_rgb(0x2F, 0x80, 0xED);
+const ACCENT_HOVER: Color32 = Color32::from_rgb(0x1C, 0x6E, 0xD8);
+const TEXT: Color32 = Color32::from_rgb(0xE8, 0xED, 0xF4);
+const MUTED: Color32 = Color32::from_rgb(0x93, 0xA4, 0xB8);
+const CARD: Color32 = Color32::from_rgba_premultiplied(0x1E, 0x2A, 0x3B, 0xC8);
+const SUCCESS: Color32 = Color32::from_rgb(0x4C, 0xD0, 0x7D);
+
+#[derive(Default)]
+struct Outcome {
+    outputs: Vec<PathBuf>,
+    failures: Vec<String>,
+}
+
+struct App {
+    outcome: Outcome,
+    hovered: bool,
+    handled_first_frame: bool,
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        install_fonts(&cc.egui_ctx);
+        configure_style(&cc.egui_ctx);
+        Self {
+            outcome: Outcome::default(),
+            hovered: false,
+            handled_first_frame: false,
+        }
+    }
+
+    fn convert(&mut self, paths: Vec<PathBuf>) {
+        let supported: Vec<PathBuf> = paths
+            .into_iter()
+            .filter(|path| scaletoa4_core::is_supported(path))
+            .collect();
+        if supported.is_empty() {
+            return;
+        }
+        let mut outcome = Outcome::default();
+        for path in supported {
+            match scaletoa4_core::fit_file(&path) {
+                Ok(output) => outcome.outputs.push(output),
+                Err(error) => outcome.failures.push(format!(
+                    "{}: {error}",
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                )),
+            }
+        }
+        self.outcome = outcome;
+    }
+
+    fn title_bar(&mut self, ctx: &egui::Context) {
+        let height = 36.0;
+        egui::TopBottomPanel::top("title_bar")
+            .exact_height(height)
+            .frame(egui::Frame::none().fill(Color32::TRANSPARENT))
+            .show(ctx, |ui| {
+                let rect = ui.max_rect();
+                let response = ui.interact(
+                    rect,
+                    ui.id().with("title_drag"),
+                    egui::Sense::click_and_drag(),
+                );
+                if response.drag_started() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+
+                ui.horizontal_centered(|ui| {
+                    ui.add_space(12.0);
+                    ui.label(
+                        RichText::new("ScaleToA4")
+                            .size(12.0)
+                            .color(MUTED)
+                            .strong(),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(6.0);
+                        if window_button(ui, "\u{2715}") {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        if window_button(ui, "\u{2013}") {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                        }
+                    });
+                });
+            });
+    }
+
+    fn drop_area(&mut self, ui: &mut egui::Ui) {
+        let size = Vec2::new(ui.available_width(), ui.available_height() - 34.0);
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+
+        let painter = ui.painter();
+        painter.rect_filled(rect, Rounding::same(10.0), CARD);
+        let border = if self.hovered { ACCENT } else { Color32::from_rgb(0x31, 0x44, 0x5E) };
+        painter.rect_stroke(rect, Rounding::same(10.0), Stroke::new(1.5, border));
+
+        let center = rect.center();
+        painter.text(
+            center - Vec2::new(0.0, 22.0),
+            egui::Align2::CENTER_CENTER,
+            "Drop PDF or image files here",
+            egui::FontId::new(15.0, FontFamily::Proportional),
+            TEXT,
+        );
+        painter.text(
+            center + Vec2::new(0.0, 2.0),
+            egui::Align2::CENTER_CENTER,
+            "PDF   JPG   PNG   BMP   TIFF   WEBP",
+            egui::FontId::new(10.0, FontFamily::Proportional),
+            MUTED,
+        );
+
+        let button_rect = egui::Rect::from_center_size(
+            center + Vec2::new(0.0, 38.0),
+            Vec2::new(140.0, 32.0),
+        );
+        let button = ui.interact(
+            button_rect,
+            ui.id().with("choose_files"),
+            egui::Sense::click(),
+        );
+        let fill = if button.hovered() { ACCENT_HOVER } else { ACCENT };
+        ui.painter().rect_filled(button_rect, Rounding::same(6.0), fill);
+        ui.painter().text(
+            button_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "Choose files",
+            egui::FontId::new(12.0, FontFamily::Proportional),
+            Color32::WHITE,
+        );
+        if button.clicked() {
+            if let Some(paths) = rfd::FileDialog::new()
+                .add_filter("Supported files", &["pdf", "jpg", "jpeg", "png", "bmp", "tif", "tiff", "webp"])
+                .pick_files()
+            {
+                self.convert(paths);
+            }
+        }
+    }
+
+    fn success_panel(&mut self, ui: &mut egui::Ui) {
+        let count = self.outcome.outputs.len();
+        ui.add_space(6.0);
+        ui.label(RichText::new("\u{2714}").size(26.0).color(SUCCESS));
+        ui.label(
+            RichText::new(if count == 1 {
+                "1 file converted to A4".to_string()
+            } else {
+                format!("{count} files converted to A4")
+            })
+            .size(16.0)
+            .strong()
+            .color(TEXT),
+        );
+        if let Some(first) = self.outcome.outputs.first() {
+            let name = first
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+            ui.label(RichText::new(name).size(11.0).color(MUTED));
+            if let Some(parent) = first.parent() {
+                ui.label(
+                    RichText::new(parent.display().to_string())
+                        .size(10.0)
+                        .color(MUTED),
+                );
+            }
+        }
+        for failure in &self.outcome.failures {
+            ui.label(RichText::new(failure).size(10.0).color(Color32::from_rgb(0xE0, 0x6C, 0x6C)));
+        }
+
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            if primary_button(ui, "Open PDF").clicked() {
+                if let Some(first) = self.outcome.outputs.first() {
+                    open_path(first);
+                }
+            }
+            if secondary_button(ui, "Close").clicked() {
+                self.outcome = Outcome::default();
+            }
+        });
+    }
+}
+
+impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // Transparent so the DWM Mica backdrop shows through the window.
+        [0.0, 0.0, 0.0, 0.0]
+    }
+
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !self.handled_first_frame {
+            self.handled_first_frame = true;
+            apply_windows_backdrop();
+            let files: Vec<PathBuf> = std::env::args()
+                .skip(1)
+                .map(PathBuf::from)
+                .filter(|path| path.is_file())
+                .collect();
+            if !files.is_empty() {
+                self.convert(files);
+            }
+        }
+
+        let dropped: Vec<PathBuf> = ctx.input(|input| {
+            input
+                .raw
+                .dropped_files
+                .iter()
+                .filter_map(|file| file.path.clone())
+                .collect()
+        });
+        self.hovered = ctx.input(|input| !input.raw.hovered_files.is_empty());
+        if !dropped.is_empty() {
+            self.convert(dropped);
+        }
+        if self.hovered {
+            ctx.request_repaint();
+        }
+
+        self.title_bar(ctx);
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(Color32::TRANSPARENT).inner_margin(egui::Margin::symmetric(20.0, 12.0)))
+            .show(ctx, |ui| {
+                if self.outcome.outputs.is_empty() && self.outcome.failures.is_empty() {
+                    self.drop_area(ui);
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("Files are saved next to the original as <name>_A4.pdf.")
+                            .size(10.0)
+                            .color(MUTED),
+                    );
+                } else {
+                    self.success_panel(ui);
+                }
+            });
+    }
+}
+
+fn window_button(ui: &mut egui::Ui, glyph: &str) -> bool {
+    let size = Vec2::new(42.0, 30.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, Rounding::same(4.0), Color32::from_rgba_premultiplied(0x40, 0x40, 0x40, 0x60));
+    }
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        egui::FontId::new(12.0, FontFamily::Proportional),
+        TEXT,
+    );
+    response.clicked()
+}
+
+fn primary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    styled_button(ui, label, ACCENT, ACCENT_HOVER, Color32::WHITE)
+}
+
+fn secondary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    styled_button(
+        ui,
+        label,
+        Color32::from_rgb(0x24, 0x34, 0x4A),
+        Color32::from_rgb(0x2E, 0x40, 0x5A),
+        TEXT,
+    )
+}
+
+fn styled_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    fill: Color32,
+    hover: Color32,
+    text: Color32,
+) -> egui::Response {
+    let size = Vec2::new(112.0, 32.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let background = if response.hovered() { hover } else { fill };
+    ui.painter().rect_filled(rect, Rounding::same(6.0), background);
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        egui::FontId::new(12.0, FontFamily::Proportional),
+        text,
+    );
+    response
+}
+
+fn open_path(path: &Path) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", ""])
+            .arg(path)
+            .spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
+fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = FontDefinitions::default();
+    let candidates = [
+        "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/SegoeUI.ttf",
+    ];
+    for path in candidates {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts
+                .font_data
+                .insert("segoui".to_owned(), FontData::from_owned(bytes));
+            fonts
+                .families
+                .entry(FontFamily::Proportional)
+                .or_default()
+                .insert(0, "segoui".to_owned());
+            break;
+        }
+    }
+    ctx.set_fonts(fonts);
+}
+
+fn configure_style(ctx: &egui::Context) {
+    let mut style = (*ctx.style()).clone();
+    style.visuals = egui::Visuals::dark();
+    style.visuals.override_text_color = Some(TEXT);
+    style.visuals.panel_fill = Color32::TRANSPARENT;
+    style.visuals.window_fill = Color32::TRANSPARENT;
+    style.visuals.extreme_bg_color = Color32::TRANSPARENT;
+    style.visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
+    style.spacing.item_spacing = Vec2::new(8.0, 6.0);
+    ctx.set_style(style);
+}
+
+#[cfg(windows)]
+fn apply_windows_backdrop() {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Graphics::Dwm::{
+        DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWA_SYSTEMBACKDROP_TYPE,
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWMSBT_MAINWINDOW, MARGINS,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+
+    fn wide(value: &str) -> Vec<u16> {
+        value.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    unsafe {
+        let class = wide("winit window");
+        let title = wide("ScaleToA4");
+        let mut hwnd: HWND = FindWindowW(class.as_ptr(), title.as_ptr());
+        if hwnd == 0 {
+            hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+        }
+        if hwnd == 0 {
+            return;
+        }
+
+        let margins = MARGINS {
+            cxLeftWidth: -1,
+            cxRightWidth: -1,
+            cyTopHeight: -1,
+            cyBottomHeight: -1,
+        };
+        DwmExtendFrameIntoClientArea(hwnd, &margins);
+
+        let backdrop: i32 = DWMSBT_MAINWINDOW;
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE as u32,
+            &backdrop as *const _ as *const core::ffi::c_void,
+            std::mem::size_of::<i32>() as u32,
+        );
+
+        let corner: i32 = DWMWCP_ROUND;
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            &corner as *const _ as *const core::ffi::c_void,
+            std::mem::size_of::<i32>() as u32,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn apply_windows_backdrop() {}
+
+fn selftest() -> i32 {
+    use std::io::Write;
+
+    let mut dir = std::env::temp_dir();
+    dir.push("scaletoa4-selftest");
+    let _ = std::fs::create_dir_all(&dir);
+    let source = dir.join("selftest.pdf");
+
+    // A one page PDF, 612 x 792 pt (US Letter).
+    let mut file = match std::fs::File::create(&source) {
+        Ok(file) => file,
+        Err(_) => return 1,
+    };
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << >> >>",
+        "<< /Length 44 >>\nstream\n1 0 0 RG 2 w 10 10 592 772 re S\nendstream",
+    ];
+    let mut body = String::from("%PDF-1.4\n");
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(body.len());
+        body.push_str(&format!("{} 0 obj\n{}\nendobj\n", index + 1, object));
+    }
+    let xref_offset = body.len();
+    body.push_str(&format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1));
+    for offset in offsets {
+        body.push_str(&format!("{offset:010} 00000 n \n"));
+    }
+    body.push_str(&format!(
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
+        objects.len() + 1,
+        xref_offset
+    ));
+    if file.write_all(body.as_bytes()).is_err() {
+        return 1;
+    }
+    drop(file);
+
+    match scaletoa4_core::fit_file(&source) {
+        Ok(output) => {
+            let data = std::fs::read(output).unwrap_or_default();
+            let text = String::from_utf8_lossy(&data);
+            if text.contains("595.28") && text.contains("841.89") {
+                0
+            } else {
+                1
+            }
+        }
+        Err(_) => 1,
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    if std::env::args().any(|arg| arg == "--selftest") {
+        std::process::exit(selftest());
+    }
+
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([540.0, 340.0])
+            .with_min_inner_size([460.0, 300.0])
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_title("ScaleToA4"),
+        centered: true,
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "ScaleToA4",
+        options,
+        Box::new(|cc| Ok(Box::new(App::new(cc)))),
+    )
+}

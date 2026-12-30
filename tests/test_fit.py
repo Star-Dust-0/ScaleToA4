@@ -1,37 +1,30 @@
-"""Local check of the A4 fitting logic (runs anywhere PyMuPDF runs)."""
+"""Independent check of the Rust A4 fitting, measured with PyMuPDF.
+
+The converter is the Rust binary (target/release/scaletoa4-cli); PyMuPDF is
+only used here, as an outside tool, to build the inputs and to measure the
+output: page size, rendered content bounds (no cropping) and text.
+"""
 
 import os
+import subprocess
 import sys
 import tempfile
 
-import types
-
 import pymupdf
 
-# This machine has no Tk, and the fitting logic does not need it: stub the
-# GUI modules so the module can be imported for a headless check.
-if "tkinter" not in sys.modules:
-    try:
-        import tkinter  # noqa: F401
-    except ModuleNotFoundError:
-        tkinter = types.ModuleType("tkinter")
-        for attr in ("Tk", "Toplevel", "Frame", "Label", "Button", "Canvas", "Misc", "TclError"):
-            setattr(tkinter, attr, type(attr, (), {}))
-        tkinter.TclError = type("TclError", (Exception,), {})
-        dialogs = types.ModuleType("tkinter.filedialog")
-        dialogs.askopenfilenames = lambda **kwargs: ()
-        boxes = types.ModuleType("tkinter.messagebox")
-        boxes.showerror = lambda *a, **k: None
-        tkinter.filedialog = dialogs
-        tkinter.messagebox = boxes
-        sys.modules["tkinter"] = tkinter
-        sys.modules["tkinter.filedialog"] = dialogs
-        sys.modules["tkinter.messagebox"] = boxes
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ScaleToA4 import A4_HEIGHT, A4_WIDTH, a4_output_path, fit_file_to_a4  # noqa: E402
-
+A4_WIDTH = 595.28
+A4_HEIGHT = 841.89
 TOL = 2.5  # pt
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.environ.get("SCALETOA4_BIN", os.path.join(ROOT, "target", "release", "scaletoa4-cli"))
+
+
+def convert(path):
+    result = subprocess.run([BIN, path], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise AssertionError("converter failed for {}: {}".format(path, result.stderr.strip()))
+    return result.stdout.strip()
 
 
 def make_pdf(path, pages):
@@ -70,10 +63,9 @@ def expected_rect(src_w, src_h, canvas_w, canvas_h):
 
 
 def check(name, src_path, expect_pages):
-    out = fit_file_to_a4(src_path)
-    assert out == a4_output_path(src_path), "output naming: {}".format(out)
+    out = convert(src_path)
+    assert out == os.path.splitext(src_path)[0] + "_A4.pdf", "output naming: {}".format(out)
     assert os.path.isfile(out), "missing output {}".format(out)
-    assert os.path.dirname(out) == os.path.dirname(src_path), "not next to original"
     src = pymupdf.open(src_path)
     doc = pymupdf.open(out)
     assert doc.page_count == expect_pages, "{} pages, expected {}".format(doc.page_count, expect_pages)
@@ -83,8 +75,7 @@ def check(name, src_path, expect_pages):
         src_page = src[index]
         sw, sh = src_page.rect.width, src_page.rect.height
         cw, ch = page.rect.width, page.rect.height
-        landscape = sw > sh
-        want_canvas = (A4_HEIGHT, A4_WIDTH) if landscape else (A4_WIDTH, A4_HEIGHT)
+        want_canvas = (A4_HEIGHT, A4_WIDTH) if sw > sh else (A4_WIDTH, A4_HEIGHT)
         size_ok = abs(cw - want_canvas[0]) < 0.01 and abs(ch - want_canvas[1]) < 0.01
         want = expected_rect(sw, sh, cw, ch)
         got = content_bbox(page)
@@ -103,13 +94,37 @@ def check(name, src_path, expect_pages):
     return ok
 
 
+def check_text(workdir):
+    """A text page must stay text: still extractable, no raster page."""
+    source = os.path.join(workdir, "text.pdf")
+    doc = pymupdf.open()
+    page = doc.new_page(width=420, height=640)
+    page.insert_text((40, 90), "HELLO VECTOR TEXT", fontsize=18)
+    doc.save(source)
+    doc.close()
+
+    out = convert(source)
+    result = pymupdf.open(out)
+    text = result[0].get_text().strip()
+    images = len(result[0].get_images(full=True))
+    result.close()
+    ok = text == "HELLO VECTOR TEXT" and images == 0
+    print("\n== text stays text: {} (images on page: {}) {}".format(
+        repr(text), images, "OK" if ok else "FAIL"))
+    return ok
+
+
 def main():
+    if not os.path.isfile(BIN):
+        print("converter binary not found: {}".format(BIN))
+        return 1
     workdir = tempfile.mkdtemp(prefix="scaletoa4-")
+
     mixed = os.path.join(workdir, "mixed.pdf")
     make_pdf(mixed, [
-        (595.28, 841.89, 0),   # already A4 portrait
+        (595.28, 841.89, 0),   # A4 portrait
         (841.89, 595.28, 0),   # A4 landscape
-        (612.0, 792.0, 0),     # US Letter portrait
+        (612.0, 792.0, 0),     # US Letter
         (300.0, 300.0, 0),     # square
         (1190.55, 841.89, 0),  # A3 landscape
         (595.28, 841.89, 90),  # rotated portrait
@@ -117,12 +132,10 @@ def main():
     ])
     results = [check("mixed.pdf", mixed, 7)]
 
-    # a single page landscape PDF
     single = os.path.join(workdir, "wide.pdf")
     make_pdf(single, [(1000.0, 400.0, 0)])
     results.append(check("wide.pdf", single, 1))
 
-    # images
     from PIL import Image, ImageDraw
     for name, size in (("photo.png", (1600, 900)), ("tall.jpg", (600, 1500))):
         path = os.path.join(workdir, name)
@@ -133,13 +146,14 @@ def main():
         image.save(path)
         results.append(check(name, path, 1))
 
-    # multipage TIFF
     tiff = os.path.join(workdir, "scan.tif")
     frames = [Image.new("RGB", (800, 1100), "white"), Image.new("RGB", (1100, 800), "white")]
     for frame in frames:
         ImageDraw.Draw(frame).rectangle([1, 1, frame.size[0] - 2, frame.size[1] - 2], outline="black", width=3)
     frames[0].save(tiff, save_all=True, append_images=frames[1:])
     results.append(check("scan.tif", tiff, 2))
+
+    results.append(check_text(workdir))
 
     print("\nALL OK" if all(results) else "\nFAILURES PRESENT")
     return 0 if all(results) else 1
