@@ -27,8 +27,8 @@ jobs:
       - name: Smoke test the executable
         shell: pwsh
         run: |
-          & ".\target\x86_64-pc-windows-msvc\release\ScaleToA4.exe" --selftest
-          $code = $LASTEXITCODE
+          $proc = Start-Process -FilePath ".\target\x86_64-pc-windows-msvc\release\ScaleToA4.exe" -ArgumentList "--selftest" -Wait -PassThru
+          $code = $proc.ExitCode
           $log = Join-Path $env:TEMP "scaletoa4-selftest\selftest.log"
           if (Test-Path $log) { Get-Content $log }
           if ($code -ne 0) { throw "selftest failed with exit code $code" }
