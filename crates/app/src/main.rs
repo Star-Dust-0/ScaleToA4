@@ -415,6 +415,14 @@ fn selftest() -> i32 {
         return 1;
     }
     let source = dir.join("selftest.pdf");
+    let log_path = dir.join("selftest.log");
+    let _ = std::fs::write(&log_path, "");
+    let log = |message: &str| {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(&log_path) {
+            let _ = writeln!(file, "{message}");
+        }
+    };
 
     // A one page US Letter PDF with a drawn border.
     let mut doc = Document::with_version("1.4");
@@ -451,18 +459,26 @@ fn selftest() -> i32 {
     let root_id = doc.add_object(catalog);
     doc.trailer.set("Root", root_id);
 
-    if doc.save(&source).is_err() {
+    if let Err(error) = doc.save(&source) {
+        log(&format!("save source failed: {error}"));
         return 1;
     }
 
     let output = match scaletoa4_core::fit_file(&source) {
         Ok(path) => path,
-        Err(_) => return 1,
+        Err(error) => {
+            log(&format!("convert failed: {error}"));
+            return 1;
+        }
     };
+    log(&format!("output: {}", output.display()));
 
     let converted = match Document::load(&output) {
         Ok(document) => document,
-        Err(_) => return 1,
+        Err(error) => {
+            log(&format!("reload failed: {error}"));
+            return 1;
+        }
     };
     let page_id = match converted.get_pages().values().next().copied() {
         Some(id) => id,
@@ -498,6 +514,9 @@ fn selftest() -> i32 {
     };
     let content_ok = converted.get_page_content(page_id).map(|data| !data.is_empty()).unwrap_or(false);
 
+    log(&format!(
+        "size {width} x {height} | rotate ok {rotate_ok} | content ok {content_ok}"
+    ));
     if size_ok && rotate_ok && content_ok {
         0
     } else {

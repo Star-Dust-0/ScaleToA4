@@ -28,7 +28,10 @@ jobs:
         shell: pwsh
         run: |
           & ".\target\x86_64-pc-windows-msvc\release\ScaleToA4.exe" --selftest
-          if ($LASTEXITCODE -ne 0) { throw "selftest failed with exit code $LASTEXITCODE" }
+          $code = $LASTEXITCODE
+          $log = Join-Path $env:TEMP "scaletoa4-selftest\selftest.log"
+          if (Test-Path $log) { Get-Content $log }
+          if ($code -ne 0) { throw "selftest failed with exit code $code" }
 
       - name: Report the executable size
         shell: pwsh
