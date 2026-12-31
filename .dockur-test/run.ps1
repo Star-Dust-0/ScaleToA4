@@ -15,6 +15,7 @@ public class ScaleWin {
 "@
 # Hide this console so the screenshots show only the app.
 [ScaleWin]::ShowWindow([ScaleWin]::GetConsoleWindow(), 0) | Out-Null
+
 function Shot($n){
   $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $bm=New-Object System.Drawing.Bitmap $b.Width,$b.Height
@@ -25,7 +26,7 @@ function Shot($n){
 }
 
 # Wait for the interactive desktop: dockur runs this script during first boot,
-# and the shell is not up until explorer and the taskbar exist.
+# and the shell is not up until explorer and the start menu host exist.
 for ($i = 0; $i -lt 90; $i++) {
   $shell = Get-Process explorer -ErrorAction SilentlyContinue
   $tray = Get-Process -Name 'StartMenuExperienceHost' -ErrorAction SilentlyContinue
@@ -35,14 +36,16 @@ for ($i = 0; $i -lt 90; $i++) {
 Start-Sleep 25
 Shot 'desktop'
 
-$rel = Invoke-RestMethod "https://api.github.com/repos/Star-Dust-0/ScaleToA4/releases/latest"
-"release: $($rel.tag_name)"
-$rel.assets | % { "asset: $($_.name) $($_.size)" }
-$asset = $rel.assets | ? { $_.name -eq 'ScaleToA4.exe' } | select -First 1
-if (-not $asset) { "ERROR: ScaleToA4.exe not found in the release"; exit 1 }
-
+# Direct asset URL: no GitHub API call, so the shared VM IP cannot hit a rate limit.
+$url = 'https://github.com/Star-Dust-0/ScaleToA4/releases/latest/download/ScaleToA4.exe'
+"downloading: $url"
 New-Item -ItemType Directory -Force C:\app | Out-Null
-Invoke-WebRequest $asset.browser_download_url -OutFile C:\app\ScaleToA4.exe
+try {
+  Invoke-WebRequest $url -OutFile C:\app\ScaleToA4.exe -MaximumRedirection 10
+} catch {
+  "ERROR: download failed: $($_.Exception.Message)"
+  exit 1
+}
 "exe: C:\app\ScaleToA4.exe $((Get-Item C:\app\ScaleToA4.exe).Length) bytes"
 
 # A sample US Letter PDF so the success screen can be shown.
@@ -66,7 +69,7 @@ Start-Sleep 25
 $ws.SendKeys('{ESC}'); Start-Sleep 3
 "output file: $(Test-Path 'C:\sample_A4.pdf')"
 if (Test-Path 'C:\sample_A4.pdf') { "output size: $((Get-Item 'C:\sample_A4.pdf').Length) bytes" }
-Get-Process | ? { $_.Name -match 'ScaleToA4' } | % { "proc: $($_.Name) id=$($_.Id) title='$($_.MainWindowTitle)' hwnd=$($_.MainWindowHandle)" }
+Get-Process | ? { $_.Name -match 'ScaleToA4' } | ? { $_.MainWindowHandle -ne 0 } | % { "window: '$($_.MainWindowTitle)'" }
 Shot 'success'
 Get-Process | ? { $_.Name -match 'ScaleToA4' } | % { $_.Kill() }
 "done"
