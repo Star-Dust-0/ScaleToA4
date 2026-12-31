@@ -28,7 +28,14 @@
 | Image input | JPG, JPEG, PNG, BMP, TIF, TIFF and WEBP, including multi-page TIFF |
 | Drag and drop | Drop files into the window, or straight onto the ScaleToA4 icon |
 | Side by side output | The result is saved next to the original as `<name>_A4.pdf` |
-| Small and portable | One executable of about 4 MB, no runtime, no installer |
+| Small and portable | One executable of about 6.5 MB, no runtime, no installer |
+
+## Screenshot
+
+<p align="center">
+  <img src="assets/screenshot-main.png" width="430" alt="ScaleToA4 main window on Windows 11">
+  <img src="assets/screenshot-success.png" width="430" alt="ScaleToA4 success screen">
+</p>
 
 ## Download
 
