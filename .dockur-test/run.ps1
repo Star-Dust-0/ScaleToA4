@@ -5,6 +5,16 @@
 # ============================================================================
 $ErrorActionPreference='Continue'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class ScaleWin {
+  [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr handle, int command);
+}
+"@
+# Hide this console so the screenshots show only the app.
+[ScaleWin]::ShowWindow([ScaleWin]::GetConsoleWindow(), 0) | Out-Null
 function Shot($n){
   $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $bm=New-Object System.Drawing.Bitmap $b.Width,$b.Height
