@@ -67,7 +67,8 @@ $env:LIBGL_ALWAYS_SOFTWARE = '1'
 $env:MESA_GL_VERSION_OVERRIDE = '4.5'
 
 # A sample US Letter PDF so the success screen can be shown.
-[IO.File]::WriteAllBytes('C:\sample.pdf', [Convert]::FromBase64String('JVBERi0xLjcKJcK1wrYKJSBXcml0dGVuIGJ5IE11UERGIDEuMjguMgoKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFIvSW5mbzw8L1Byb2R1Y2VyKE11UERGIDEuMjguMik+Pj4+CmVuZG9iagoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0NvdW50IDEvS2lkc1s0IDAgUl0+PgplbmRvYmoKCjMgMCBvYmoKPDwvRm9udDw8L2hlbHYgNSAwIFI+Pj4+CmVuZG9iagoKNCAwIG9iago8PC9UeXBlL1BhZ2UvTWVkaWFCb3hbMCAwIDYxMiA3OTJdL1JvdGF0ZSAwL1Jlc291cmNlcyAzIDAgUi9QYXJlbnQgMiAwIFIvQ29udGVudHNbNiAwIFIgNyAwIFIgOCAwIFJdPj4KZW5kb2JqCgo1IDAgb2JqCjw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYS9FbmNvZGluZy9XaW5BbnNpRW5jb2Rpbmc+PgplbmRvYmoKCjYgMCBvYmoKPDwvTGVuZ3RoIDgzL0ZpbHRlci9GbGF0ZURlY29kZT4+CnN0cmVhbQp4nA3CLQ6AMAwGUN9T9AZ0P/1qCIIEM0dSR1BsCwIEhvND3qOHZqfA8gsMYZPIftNwtuvlKOydt1ETAqoJDmgUZHQkU1QomuVp90KL00ofpA4RwAplbmRzdHJlYW0KZW5kb2JqCgo3IDAgb2JqCjw8L0xlbmd0aCAxMTIvRmlsdGVyL0ZsYXRlRGVjb2RlPj4Kc3RyZWFtCnjaJYuxCsJgDIT3PEXewCR/cqEgDkIXNyFb6VRaHHRw8fkNysFx8H1Hb7oWKUtHGcJI43rR6bE/P6zKdfByjohh4hsiPb3bTFKgSIRtJgCmP4E3cRxt6+gNy8kkBkbb/Y9mP7Jf1rrRXHSnL2pnHOYKZW5kc3RyZWFtCmVuZG9iagoKOCAwIG9iago8PC9MZW5ndGggNDUvRmlsdGVyL0ZsYXRlRGVjb2RlPj4Kc3RyZWFtCnic4yrkMjFQACJTYyMFc0MjhaJULkM9U4VyrgwuAwUQDHJXCOYK5AIApYUH6wplbmRzdHJlYW0KZW5kb2JqCgp4cmVmCjAgOQowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwNDIgMDAwMDAgbiAKMDAwMDAwMDEyMCAwMDAwMCBuIAowMDAwMDAwMTcyIDAwMDAwIG4gCjAwMDAwMDAyMTMgMDAwMDAgbiAKMDAwMDAwMDMzMiAwMDAwMCBuIAowMDAwMDAwNDIxIDAwMDAwIG4gCjAwMDAwMDA1NzIgMDAwMDAgbiAKMDAwMDAwMDc1MyAwMDAwMCBuIAoKdHJhaWxlcgo8PC9TaXplIDkvUm9vdCAxIDAgUi9JRFs8QzJBMjFCQzI5M0MyQUZDMzhENzVDM0JBMzVDM0JGQzM+PEQ4N0I3MUQzNkVEQ0RBQTQ5RjQ4OTNFMzhGMUNDQjk1Pl0+PgpzdGFydHhyZWYKODY2CiUlRU9GCg=='))
+New-Item -ItemType Directory -Force 'C:\Users\Administrator\Documents' | Out-Null
+[IO.File]::WriteAllBytes('C:\Users\Administrator\Documents\sample.pdf', [Convert]::FromBase64String('JVBERi0xLjcKJcK1wrYKJSBXcml0dGVuIGJ5IE11UERGIDEuMjguMgoKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFIvSW5mbzw8L1Byb2R1Y2VyKE11UERGIDEuMjguMik+Pj4+CmVuZG9iagoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0NvdW50IDEvS2lkc1s0IDAgUl0+PgplbmRvYmoKCjMgMCBvYmoKPDwvRm9udDw8L2hlbHYgNSAwIFI+Pj4+CmVuZG9iagoKNCAwIG9iago8PC9UeXBlL1BhZ2UvTWVkaWFCb3hbMCAwIDYxMiA3OTJdL1JvdGF0ZSAwL1Jlc291cmNlcyAzIDAgUi9QYXJlbnQgMiAwIFIvQ29udGVudHNbNiAwIFIgNyAwIFIgOCAwIFJdPj4KZW5kb2JqCgo1IDAgb2JqCjw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYS9FbmNvZGluZy9XaW5BbnNpRW5jb2Rpbmc+PgplbmRvYmoKCjYgMCBvYmoKPDwvTGVuZ3RoIDgzL0ZpbHRlci9GbGF0ZURlY29kZT4+CnN0cmVhbQp4nA3CLQ6AMAwGUN9T9AZ0P/1qCIIEM0dSR1BsCwIEhvND3qOHZqfA8gsMYZPIftNwtuvlKOydt1ETAqoJDmgUZHQkU1QomuVp90KL00ofpA4RwAplbmRzdHJlYW0KZW5kb2JqCgo3IDAgb2JqCjw8L0xlbmd0aCAxMTIvRmlsdGVyL0ZsYXRlRGVjb2RlPj4Kc3RyZWFtCnjaJYuxCsJgDIT3PEXewCR/cqEgDkIXNyFb6VRaHHRw8fkNysFx8H1Hb7oWKUtHGcJI43rR6bE/P6zKdfByjohh4hsiPb3bTFKgSIRtJgCmP4E3cRxt6+gNy8kkBkbb/Y9mP7Jf1rrRXHSnL2pnHOYKZW5kc3RyZWFtCmVuZG9iagoKOCAwIG9iago8PC9MZW5ndGggNDUvRmlsdGVyL0ZsYXRlRGVjb2RlPj4Kc3RyZWFtCnic4yrkMjFQACJTYyMFc0MjhaJULkM9U4VyrgwuAwUQDHJXCOYK5AIApYUH6wplbmRzdHJlYW0KZW5kb2JqCgp4cmVmCjAgOQowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwNDIgMDAwMDAgbiAKMDAwMDAwMDEyMCAwMDAwMCBuIAowMDAwMDAwMTcyIDAwMDAwIG4gCjAwMDAwMDAyMTMgMDAwMDAgbiAKMDAwMDAwMDMzMiAwMDAwMCBuIAowMDAwMDAwNDIxIDAwMDAwIG4gCjAwMDAwMDA1NzIgMDAwMDAgbiAKMDAwMDAwMDc1MyAwMDAwMCBuIAoKdHJhaWxlcgo8PC9TaXplIDkvUm9vdCAxIDAgUi9JRFs8QzJBMjFCQzI5M0MyQUZDMzhENzVDM0JBMzVDM0JGQzM+PEQ4N0I3MUQzNkVEQ0RBQTQ5RjQ4OTNFMzhGMUNDQjk1Pl0+PgpzdGFydHhyZWYKODY2CiUlRU9GCg=='))
 
 $ws = New-Object -ComObject WScript.Shell
 
@@ -84,11 +85,11 @@ Start-Sleep 2
 # 2) Success screen: the app converts the file it is given and shows the result.
 if (-not $main.HasExited) { $main.Kill() }
 Start-Sleep 3
-Start-Process C:\app\ScaleToA4.exe -ArgumentList 'C:\sample.pdf' | Out-Null
+Start-Process C:\app\ScaleToA4.exe -ArgumentList 'C:\Users\Administrator\Documents\sample.pdf' | Out-Null
 Start-Sleep 25
 $ws.SendKeys('{ESC}'); Start-Sleep 3
-"output file: $(Test-Path 'C:\sample_A4.pdf')"
-if (Test-Path 'C:\sample_A4.pdf') { "output size: $((Get-Item 'C:\sample_A4.pdf').Length) bytes" }
+"output file: $(Test-Path 'C:\Users\Administrator\Documents\sample_A4.pdf')"
+if (Test-Path 'C:\Users\Administrator\Documents\sample_A4.pdf') { "output size: $((Get-Item 'C:\Users\Administrator\Documents\sample_A4.pdf').Length) bytes" }
 Get-Process | ? { $_.Name -match 'ScaleToA4' } | ? { $_.MainWindowHandle -ne 0 } | % { "window: '$($_.MainWindowTitle)'" }
 Shot 'success'
 Get-Process | ? { $_.Name -match 'ScaleToA4' } | % { $_.Kill() }

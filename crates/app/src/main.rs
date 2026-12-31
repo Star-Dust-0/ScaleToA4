@@ -62,15 +62,18 @@ impl App {
 
     fn drop_area(&mut self, ui: &mut egui::Ui) {
         let border = if self.hovered { ACCENT } else { Color32::from_rgb(0x31, 0x44, 0x5E) };
+        let height = (ui.available_height() - 28.0).max(120.0);
         egui::Frame::none()
             .fill(CARD)
             .rounding(Rounding::same(10.0))
             .stroke(Stroke::new(1.5, border))
             .inner_margin(egui::Margin::same(18.0))
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
+                ui.set_min_size(Vec2::new(ui.available_width(), height));
+                let block = 118.0;
+                let top = ((height - block) / 2.0).max(0.0);
                 ui.vertical_centered(|ui| {
-                    ui.add_space(18.0);
+                    ui.add_space(top);
                     ui.label(
                         RichText::new("Drop PDF or image files here")
                             .size(15.0)
@@ -101,7 +104,6 @@ impl App {
                             self.convert(paths);
                         }
                     }
-                    ui.add_space(18.0);
                 });
             });
     }
@@ -128,12 +130,18 @@ impl App {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .to_string();
-                ui.label(RichText::new(name).size(11.0).color(MUTED));
+                ui.label(RichText::new(name).size(12.0).color(TEXT));
                 if let Some(parent) = first.parent() {
+                    let full = parent.display().to_string();
+                    let folder = parent
+                        .file_name()
+                        .map(|value| value.to_string_lossy().to_string())
+                        .unwrap_or_else(|| full.clone());
+                    ui.label(RichText::new(folder).size(11.0).color(MUTED));
                     ui.label(
-                        RichText::new(parent.display().to_string())
-                            .size(10.0)
-                            .color(MUTED),
+                        RichText::new(elide_middle(&full, 46))
+                            .size(9.0)
+                            .color(Color32::from_rgb(0x6F, 0x80, 0x95)),
                     );
                 }
             }
@@ -227,6 +235,21 @@ impl eframe::App for App {
                 }
             });
     }
+}
+
+/// Keep the start and the end of a long path so the folder stays readable.
+fn elide_middle(text: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max_chars {
+        return text.to_string();
+    }
+    let keep = max_chars.saturating_sub(1);
+    let head = keep.div_ceil(2);
+    let tail = keep - head;
+    let mut out: String = chars[..head].iter().collect();
+    out.push('\u{2026}');
+    out.extend(chars[chars.len() - tail..].iter());
+    out
 }
 
 fn open_path(path: &Path) {
