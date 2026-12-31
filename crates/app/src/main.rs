@@ -60,43 +60,6 @@ impl App {
         self.outcome = outcome;
     }
 
-    fn title_bar(&mut self, ctx: &egui::Context) {
-        let height = 36.0;
-        egui::TopBottomPanel::top("title_bar")
-            .exact_height(height)
-            .frame(egui::Frame::none().fill(Color32::TRANSPARENT))
-            .show(ctx, |ui| {
-                let rect = ui.max_rect();
-                let response = ui.interact(
-                    rect,
-                    ui.id().with("title_drag"),
-                    egui::Sense::click_and_drag(),
-                );
-                if response.drag_started() {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                }
-
-                ui.horizontal_centered(|ui| {
-                    ui.add_space(12.0);
-                    ui.label(
-                        RichText::new("ScaleToA4")
-                            .size(12.0)
-                            .color(MUTED)
-                            .strong(),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_space(6.0);
-                        if window_button(ui, "\u{2715}") {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                        if window_button(ui, "\u{2013}") {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                        }
-                    });
-                });
-            });
-    }
-
     fn drop_area(&mut self, ui: &mut egui::Ui) {
         let border = if self.hovered { ACCENT } else { Color32::from_rgb(0x31, 0x44, 0x5E) };
         egui::Frame::none()
@@ -209,9 +172,7 @@ impl App {
 
 impl eframe::App for App {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        // Mostly opaque dark surface: readable everywhere, and the DWM Mica
-        // backdrop still tints the window edge on Windows 11.
-        [0.08, 0.11, 0.16, 0.96]
+        [0.078, 0.110, 0.157, 1.0]
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -244,7 +205,7 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
 
-        self.title_bar(ctx);
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
 
         egui::CentralPanel::default()
             .frame(
@@ -266,23 +227,6 @@ impl eframe::App for App {
                 }
             });
     }
-}
-
-fn window_button(ui: &mut egui::Ui, glyph: &str) -> bool {
-    let size = Vec2::new(42.0, 30.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, Rounding::same(4.0), Color32::from_rgba_premultiplied(0x40, 0x40, 0x40, 0x60));
-    }
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        glyph,
-        egui::FontId::new(12.0, FontFamily::Proportional),
-        TEXT,
-    );
-    response.clicked()
 }
 
 fn open_path(path: &Path) {
@@ -337,10 +281,8 @@ fn configure_style(ctx: &egui::Context) {
 fn apply_windows_backdrop() {
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::Graphics::Dwm::{
-        DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWA_SYSTEMBACKDROP_TYPE,
-        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWMSBT_MAINWINDOW,
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
     };
-    use windows_sys::Win32::UI::Controls::MARGINS;
     use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
 
     fn wide(value: &str) -> Vec<u16> {
@@ -348,32 +290,11 @@ fn apply_windows_backdrop() {
     }
 
     unsafe {
-        let class = wide("winit window");
         let title = wide("ScaleToA4");
-        let mut hwnd: HWND = FindWindowW(class.as_ptr(), title.as_ptr());
-        if hwnd.is_null() {
-            hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
-        }
+        let mut hwnd: HWND = FindWindowW(std::ptr::null(), title.as_ptr());
         if hwnd.is_null() {
             return;
         }
-
-        let margins = MARGINS {
-            cxLeftWidth: -1,
-            cxRightWidth: -1,
-            cyTopHeight: -1,
-            cyBottomHeight: -1,
-        };
-        DwmExtendFrameIntoClientArea(hwnd, &margins);
-
-        let backdrop: i32 = DWMSBT_MAINWINDOW;
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_SYSTEMBACKDROP_TYPE as u32,
-            &backdrop as *const i32 as *const core::ffi::c_void,
-            std::mem::size_of::<i32>() as u32,
-        );
-
         let corner: i32 = DWMWCP_ROUND;
         DwmSetWindowAttribute(
             hwnd,
@@ -530,8 +451,6 @@ fn main() -> eframe::Result<()> {
     let viewport = egui::ViewportBuilder::default()
         .with_inner_size([540.0, 340.0])
         .with_min_inner_size([460.0, 300.0])
-        .with_decorations(false)
-        .with_transparent(true)
         .with_title("ScaleToA4");
 
     let mut options = eframe::NativeOptions {
