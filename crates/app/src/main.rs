@@ -524,10 +524,27 @@ fn selftest() -> i32 {
     }
 }
 
+fn log_line(message: &str) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join("scaletoa4.log");
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{message}");
+    }
+}
+
 fn main() -> eframe::Result<()> {
     if std::env::args().any(|arg| arg == "--selftest") {
         std::process::exit(selftest());
     }
+
+    std::panic::set_hook(Box::new(|info| {
+        log_line(&format!("panic: {info}"));
+    }));
+    log_line("start");
 
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
@@ -541,9 +558,14 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    eframe::run_native(
+    let result = eframe::run_native(
         "ScaleToA4",
         options,
-        Box::new(|cc| Ok(Box::new(App::new(cc)))),
-    )
+        Box::new(|cc| {
+            log_line("creating the window");
+            Ok(Box::new(App::new(cc)))
+        }),
+    );
+    log_line(&format!("run_native returned: {result:?}"));
+    result
 }

@@ -58,6 +58,8 @@ $main = Start-Process C:\app\ScaleToA4.exe -PassThru
 Start-Sleep 25
 $ws.SendKeys('{ESC}'); Start-Sleep 3
 Get-Process | ? { $_.Name -match 'ScaleToA4' } | % { "proc: $($_.Name) id=$($_.Id) title='$($_.MainWindowTitle)' hwnd=$($_.MainWindowHandle)" }
+$log = Join-Path $env:TEMP 'scaletoa4.log'
+if (Test-Path $log) { "--- app log ---"; Get-Content $log }
 Shot 'main'
 Start-Sleep 2
 
