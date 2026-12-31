@@ -530,6 +530,7 @@ fn main() -> eframe::Result<()> {
     }
 
     let options = eframe::NativeOptions {
+        renderer: eframe::Renderer::Wgpu,
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([540.0, 340.0])
             .with_min_inner_size([460.0, 300.0])

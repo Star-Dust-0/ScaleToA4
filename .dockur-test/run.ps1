@@ -14,6 +14,15 @@ function Shot($n){
   "shot $n $($b.Width)x$($b.Height)"
 }
 
+# Wait for the interactive desktop: dockur runs this script during first boot,
+# and the shell is not up until explorer and the taskbar exist.
+for ($i = 0; $i -lt 90; $i++) {
+  $shell = Get-Process explorer -ErrorAction SilentlyContinue
+  $tray = Get-Process -Name 'StartMenuExperienceHost' -ErrorAction SilentlyContinue
+  if ($shell -and $tray) { break }
+  Start-Sleep 10
+}
+Start-Sleep 25
 Shot 'desktop'
 
 $rel = Invoke-RestMethod "https://api.github.com/repos/Star-Dust-0/ScaleToA4/releases/latest"
