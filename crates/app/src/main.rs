@@ -546,19 +546,21 @@ fn main() -> eframe::Result<()> {
     }));
     log_line("start");
 
-    let options = eframe::NativeOptions {
+    let viewport = egui::ViewportBuilder::default()
+        .with_inner_size([540.0, 340.0])
+        .with_min_inner_size([460.0, 300.0])
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_title("ScaleToA4");
+
+    let mut options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([540.0, 340.0])
-            .with_min_inner_size([460.0, 300.0])
-            .with_decorations(false)
-            .with_transparent(true)
-            .with_title("ScaleToA4"),
+        viewport: viewport.clone(),
         centered: true,
         ..Default::default()
     };
-
-    let result = eframe::run_native(
+    log_line("renderer: wgpu");
+    let mut result = eframe::run_native(
         "ScaleToA4",
         options,
         Box::new(|cc| {
@@ -566,6 +568,25 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(App::new(cc)))
         }),
     );
+
+    if result.is_err() {
+        log_line(&format!("wgpu failed: {result:?}, retrying with glow"));
+        options = eframe::NativeOptions {
+            renderer: eframe::Renderer::Glow,
+            viewport,
+            centered: true,
+            ..Default::default()
+        };
+        result = eframe::run_native(
+            "ScaleToA4",
+            options,
+            Box::new(|cc| {
+                log_line("creating the window (glow)");
+                Ok(Box::new(App::new(cc)))
+            }),
+        );
+    }
+
     log_line(&format!("run_native returned: {result:?}"));
     result
 }
