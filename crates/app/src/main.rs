@@ -62,7 +62,8 @@ impl App {
 
     fn drop_area(&mut self, ui: &mut egui::Ui) {
         let border = if self.hovered { ACCENT } else { Color32::from_rgb(0x31, 0x44, 0x5E) };
-        let height = (ui.available_height() - 28.0).max(120.0);
+        // leave room for the footer label and for the frame's own 18pt margins
+        let height = (ui.available_height() - 64.0).max(120.0);
         egui::Frame::none()
             .fill(CARD)
             .rounding(Rounding::same(10.0))
