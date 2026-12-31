@@ -12,7 +12,8 @@ const ACCENT: Color32 = Color32::from_rgb(0x2F, 0x80, 0xED);
 const ACCENT_HOVER: Color32 = Color32::from_rgb(0x1C, 0x6E, 0xD8);
 const TEXT: Color32 = Color32::from_rgb(0xE8, 0xED, 0xF4);
 const MUTED: Color32 = Color32::from_rgb(0x93, 0xA4, 0xB8);
-const CARD: Color32 = Color32::from_rgba_premultiplied(0x1E, 0x2A, 0x3B, 0xC8);
+const CARD: Color32 = Color32::from_rgb(0x1E, 0x2A, 0x3B);
+const SURFACE: Color32 = Color32::from_rgb(0x14, 0x1C, 0x28);
 const SUCCESS: Color32 = Color32::from_rgb(0x4C, 0xD0, 0x7D);
 
 #[derive(Default)]
@@ -97,109 +98,120 @@ impl App {
     }
 
     fn drop_area(&mut self, ui: &mut egui::Ui) {
-        let size = Vec2::new(ui.available_width(), ui.available_height() - 34.0);
-        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-
-        let painter = ui.painter();
-        painter.rect_filled(rect, Rounding::same(10.0), CARD);
         let border = if self.hovered { ACCENT } else { Color32::from_rgb(0x31, 0x44, 0x5E) };
-        painter.rect_stroke(rect, Rounding::same(10.0), Stroke::new(1.5, border));
-
-        let center = rect.center();
-        painter.text(
-            center - Vec2::new(0.0, 22.0),
-            egui::Align2::CENTER_CENTER,
-            "Drop PDF or image files here",
-            egui::FontId::new(15.0, FontFamily::Proportional),
-            TEXT,
-        );
-        painter.text(
-            center + Vec2::new(0.0, 2.0),
-            egui::Align2::CENTER_CENTER,
-            "PDF   JPG   PNG   BMP   TIFF   WEBP",
-            egui::FontId::new(10.0, FontFamily::Proportional),
-            MUTED,
-        );
-
-        let button_rect = egui::Rect::from_center_size(
-            center + Vec2::new(0.0, 38.0),
-            Vec2::new(140.0, 32.0),
-        );
-        let button = ui.interact(
-            button_rect,
-            ui.id().with("choose_files"),
-            egui::Sense::click(),
-        );
-        let fill = if button.hovered() { ACCENT_HOVER } else { ACCENT };
-        ui.painter().rect_filled(button_rect, Rounding::same(6.0), fill);
-        ui.painter().text(
-            button_rect.center(),
-            egui::Align2::CENTER_CENTER,
-            "Choose files",
-            egui::FontId::new(12.0, FontFamily::Proportional),
-            Color32::WHITE,
-        );
-        if button.clicked() {
-            if let Some(paths) = rfd::FileDialog::new()
-                .add_filter("Supported files", &["pdf", "jpg", "jpeg", "png", "bmp", "tif", "tiff", "webp"])
-                .pick_files()
-            {
-                self.convert(paths);
-            }
-        }
+        egui::Frame::none()
+            .fill(CARD)
+            .rounding(Rounding::same(10.0))
+            .stroke(Stroke::new(1.5, border))
+            .inner_margin(egui::Margin::same(18.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.vertical_centered(|ui| {
+                    ui.add_space(18.0);
+                    ui.label(
+                        RichText::new("Drop PDF or image files here")
+                            .size(15.0)
+                            .strong()
+                            .color(TEXT),
+                    );
+                    ui.add_space(2.0);
+                    ui.label(
+                        RichText::new("PDF   JPG   PNG   BMP   TIFF   WEBP")
+                            .size(10.0)
+                            .color(MUTED),
+                    );
+                    ui.add_space(14.0);
+                    let button = egui::Button::new(
+                        RichText::new("Choose files").size(12.0).color(Color32::WHITE),
+                    )
+                    .fill(ACCENT)
+                    .rounding(Rounding::same(6.0))
+                    .min_size(Vec2::new(140.0, 32.0));
+                    if ui.add(button).clicked() {
+                        if let Some(paths) = rfd::FileDialog::new()
+                            .add_filter(
+                                "Supported files",
+                                &["pdf", "jpg", "jpeg", "png", "bmp", "tif", "tiff", "webp"],
+                            )
+                            .pick_files()
+                        {
+                            self.convert(paths);
+                        }
+                    }
+                    ui.add_space(18.0);
+                });
+            });
     }
 
     fn success_panel(&mut self, ui: &mut egui::Ui) {
         let count = self.outcome.outputs.len();
-        ui.add_space(6.0);
-        ui.label(RichText::new("\u{2714}").size(26.0).color(SUCCESS));
-        ui.label(
-            RichText::new(if count == 1 {
-                "1 file converted to A4".to_string()
-            } else {
-                format!("{count} files converted to A4")
-            })
-            .size(16.0)
-            .strong()
-            .color(TEXT),
-        );
-        if let Some(first) = self.outcome.outputs.first() {
-            let name = first
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string();
-            ui.label(RichText::new(name).size(11.0).color(MUTED));
-            if let Some(parent) = first.parent() {
-                ui.label(
-                    RichText::new(parent.display().to_string())
-                        .size(10.0)
-                        .color(MUTED),
-                );
-            }
-        }
-        for failure in &self.outcome.failures {
-            ui.label(RichText::new(failure).size(10.0).color(Color32::from_rgb(0xE0, 0x6C, 0x6C)));
-        }
-
-        ui.add_space(14.0);
-        ui.horizontal(|ui| {
-            if primary_button(ui, "Open PDF").clicked() {
-                if let Some(first) = self.outcome.outputs.first() {
-                    open_path(first);
+        ui.vertical_centered(|ui| {
+            ui.add_space(10.0);
+            ui.label(RichText::new("\u{2714}").size(30.0).color(SUCCESS));
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(if count == 1 {
+                    "1 file converted to A4".to_string()
+                } else {
+                    format!("{count} files converted to A4")
+                })
+                .size(16.0)
+                .strong()
+                .color(TEXT),
+            );
+            if let Some(first) = self.outcome.outputs.first() {
+                let name = first
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
+                ui.label(RichText::new(name).size(11.0).color(MUTED));
+                if let Some(parent) = first.parent() {
+                    ui.label(
+                        RichText::new(parent.display().to_string())
+                            .size(10.0)
+                            .color(MUTED),
+                    );
                 }
             }
-            if secondary_button(ui, "Close").clicked() {
-                self.outcome = Outcome::default();
+            for failure in &self.outcome.failures {
+                ui.label(
+                    RichText::new(failure)
+                        .size(10.0)
+                        .color(Color32::from_rgb(0xE0, 0x6C, 0x6C)),
+                );
             }
+            ui.add_space(16.0);
+            ui.horizontal(|ui| {
+                ui.add_space((ui.available_width() - 236.0).max(0.0) / 2.0);
+                let open = egui::Button::new(
+                    RichText::new("Open PDF").size(12.0).color(Color32::WHITE),
+                )
+                .fill(ACCENT)
+                .rounding(Rounding::same(6.0))
+                .min_size(Vec2::new(112.0, 32.0));
+                if ui.add(open).clicked() {
+                    if let Some(first) = self.outcome.outputs.first() {
+                        open_path(first);
+                    }
+                }
+                let close = egui::Button::new(RichText::new("Close").size(12.0).color(TEXT))
+                    .fill(Color32::from_rgb(0x24, 0x34, 0x4A))
+                    .rounding(Rounding::same(6.0))
+                    .min_size(Vec2::new(112.0, 32.0));
+                if ui.add(close).clicked() {
+                    self.outcome = Outcome::default();
+                }
+            });
         });
     }
 }
 
 impl eframe::App for App {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        // Transparent so the DWM Mica backdrop shows through the window.
-        [0.0, 0.0, 0.0, 0.0]
+        // Mostly opaque dark surface: readable everywhere, and the DWM Mica
+        // backdrop still tints the window edge on Windows 11.
+        [0.08, 0.11, 0.16, 0.96]
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -235,7 +247,11 @@ impl eframe::App for App {
         self.title_bar(ctx);
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(Color32::TRANSPARENT).inner_margin(egui::Margin::symmetric(20.0, 12.0)))
+            .frame(
+                egui::Frame::none()
+                    .fill(SURFACE)
+                    .inner_margin(egui::Margin::symmetric(20.0, 12.0)),
+            )
             .show(ctx, |ui| {
                 if self.outcome.outputs.is_empty() && self.outcome.failures.is_empty() {
                     self.drop_area(ui);
@@ -267,41 +283,6 @@ fn window_button(ui: &mut egui::Ui, glyph: &str) -> bool {
         TEXT,
     );
     response.clicked()
-}
-
-fn primary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    styled_button(ui, label, ACCENT, ACCENT_HOVER, Color32::WHITE)
-}
-
-fn secondary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    styled_button(
-        ui,
-        label,
-        Color32::from_rgb(0x24, 0x34, 0x4A),
-        Color32::from_rgb(0x2E, 0x40, 0x5A),
-        TEXT,
-    )
-}
-
-fn styled_button(
-    ui: &mut egui::Ui,
-    label: &str,
-    fill: Color32,
-    hover: Color32,
-    text: Color32,
-) -> egui::Response {
-    let size = Vec2::new(112.0, 32.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    let background = if response.hovered() { hover } else { fill };
-    ui.painter().rect_filled(rect, Rounding::same(6.0), background);
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        label,
-        egui::FontId::new(12.0, FontFamily::Proportional),
-        text,
-    );
-    response
 }
 
 fn open_path(path: &Path) {
@@ -344,9 +325,9 @@ fn configure_style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
     style.visuals = egui::Visuals::dark();
     style.visuals.override_text_color = Some(TEXT);
-    style.visuals.panel_fill = Color32::TRANSPARENT;
-    style.visuals.window_fill = Color32::TRANSPARENT;
-    style.visuals.extreme_bg_color = Color32::TRANSPARENT;
+    style.visuals.panel_fill = SURFACE;
+    style.visuals.window_fill = SURFACE;
+    style.visuals.extreme_bg_color = SURFACE;
     style.visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
     style.spacing.item_spacing = Vec2::new(8.0, 6.0);
     ctx.set_style(style);
