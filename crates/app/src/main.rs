@@ -111,8 +111,10 @@ impl App {
 
     fn success_panel(&mut self, ui: &mut egui::Ui) {
         let count = self.outcome.outputs.len();
+        let block = 200.0;
+        let top = ((ui.available_height() - block) / 2.0).max(10.0);
         ui.vertical_centered(|ui| {
-            ui.add_space(10.0);
+            ui.add_space(top);
             ui.label(RichText::new("\u{2714}").size(30.0).color(SUCCESS));
             ui.add_space(4.0);
             ui.label(
